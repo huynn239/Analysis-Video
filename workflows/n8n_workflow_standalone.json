@@ -1,0 +1,108 @@
+{
+  "name": "YouTube Subtitle Extractor (Standalone)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "youtube-extract",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const url = $input.item.json.body.youtube_url;\n\n// Extract video ID\nconst videoId = url.split('v=')[1]?.split('&')[0];\n\nif (!videoId) {\n  throw new Error('Invalid YouTube URL');\n}\n\nreturn {\n  youtube_url: url,\n  video_id: videoId\n};"
+      },
+      "id": "extract_video_id",
+      "name": "Extract Video ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "command": "pip install -q yt-dlp && python3 -c \"\nimport yt_dlp\nimport json\nimport re\nimport sys\n\nurl = '{{ $json.youtube_url }}'\nvideo_id = '{{ $json.video_id }}'\n\ntry:\n    ydl_opts = {\n        'skip_download': True,\n        'writesubtitles': True,\n        'writeautomaticsub': True,\n        'subtitleslangs': ['vi', 'en'],\n        'quiet': True,\n        'extractor_args': {'youtube': {'player_client': ['android']}}\n    }\n    \n    with yt_dlp.YoutubeDL(ydl_opts) as ydl:\n        info = ydl.extract_info(url, download=False)\n        subs = info.get('subtitles') or info.get('automatic_captions')\n        \n        if subs:\n            for lang in ['vi', 'en']:\n                if lang in subs:\n                    for sub_format in subs[lang]:\n                        if 'json3' in sub_format.get('ext', ''):\n                            import urllib.request\n                            sub_url = sub_format.get('url')\n                            response = urllib.request.urlopen(sub_url)\n                            data = json.loads(response.read())\n                            \n                            if 'events' in data:\n                                segments = []\n                                for event in data['events']:\n                                    if 'segs' in event and 'tStartMs' in event:\n                                        timestamp_ms = event['tStartMs']\n                                        timestamp = f\\\"{timestamp_ms // 60000:02d}:{(timestamp_ms % 60000) // 1000:02d}\\\"\n                                        text_parts = []\n                                        for seg in event['segs']:\n                                            if 'utf8' in seg:\n                                                text_parts.append(seg['utf8'])\n                                        text = ' '.join(text_parts).replace('\\\\n', ' ').strip()\n                                        text = text.replace('♪', '').strip()\n                                        if text:\n                                            segments.append({'time': timestamp, 'text': text})\n                                \n                                result = {\n                                    'success': True,\n                                    'video_id': video_id,\n                                    'has_subtitle': True,\n                                    'subtitles': segments,\n                                    'method': 'subtitle'\n                                }\n                                print(json.dumps(result))\n                                sys.exit(0)\n    \n    result = {\n        'success': True,\n        'video_id': video_id,\n        'has_subtitle': False,\n        'method': 'no_subtitle'\n    }\n    print(json.dumps(result))\n    \nexcept Exception as e:\n    result = {'success': False, 'error': str(e)}\n    print(json.dumps(result))\n    sys.exit(1)\n\""
+      },
+      "id": "execute_python",
+      "name": "Execute Python",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const output = $input.item.json.stdout;\nconst result = JSON.parse(output);\nreturn result;"
+      },
+      "id": "parse_result",
+      "name": "Parse Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}"
+      },
+      "id": "respond",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1050, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract Video ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Video ID": {
+      "main": [
+        [
+          {
+            "node": "Execute Python",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Python": {
+      "main": [
+        [
+          {
+            "node": "Parse Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Result": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -1,0 +1,133 @@
+{
+  "name": "YouTube Batch Processor",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "batch-process",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 400]
+    },
+    {
+      "parameters": {
+        "fieldName": "=",
+        "include": "selectedFields",
+        "fields": "url"
+      },
+      "id": "split_array",
+      "name": "Split Array",
+      "type": "n8n-nodes-base.itemLists",
+      "typeVersion": 3.3,
+      "position": [450, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_NGROK_URL.ngrok-free.app/extract",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\"url\": $json.url} }}",
+        "options": {}
+      },
+      "id": "call_extract",
+      "name": "Call Extract API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [650, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.has_subtitle }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "check_subtitle",
+      "name": "Has Subtitle?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [850, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "return {\n  video_id: $json.video_id,\n  status: 'subtitle_extracted',\n  subtitle_count: $json.subtitles?.length || 0,\n  subtitles: $json.subtitles\n};"
+      },
+      "id": "process_subtitle",
+      "name": "Process Subtitle",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1050, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "return {\n  video_id: $json.video_id,\n  status: 'need_speech_to_text',\n  audio_path: $json.audio_path,\n  message: 'Audio downloaded, ready for speech-to-text'\n};"
+      },
+      "id": "process_audio",
+      "name": "Process Audio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1050, 500]
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "id": "aggregate",
+      "name": "Aggregate Results",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [1250, 400]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}"
+      },
+      "id": "respond",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1450, 400]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{"node": "Split Array", "type": "main", "index": 0}]]
+    },
+    "Split Array": {
+      "main": [[{"node": "Call Extract API", "type": "main", "index": 0}]]
+    },
+    "Call Extract API": {
+      "main": [[{"node": "Has Subtitle?", "type": "main", "index": 0}]]
+    },
+    "Has Subtitle?": {
+      "main": [
+        [{"node": "Process Subtitle", "type": "main", "index": 0}],
+        [{"node": "Process Audio", "type": "main", "index": 0}]
+      ]
+    },
+    "Process Subtitle": {
+      "main": [[{"node": "Aggregate Results", "type": "main", "index": 0}]]
+    },
+    "Process Audio": {
+      "main": [[{"node": "Aggregate Results", "type": "main", "index": 0}]]
+    },
+    "Aggregate Results": {
+      "main": [[{"node": "Respond", "type": "main", "index": 0}]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Video Processor</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 800px; margin: 50px auto; padding: 20px; }
+        input, button { padding: 10px; margin: 10px 0; width: 100%; box-sizing: border-box; }
+        button { background: #007bff; color: white; border: none; cursor: pointer; }
+        button:disabled { background: #ccc; }
+        .result { margin-top: 20px; padding: 15px; background: #f5f5f5; border-radius: 5px; }
+        .loading { color: #007bff; }
+        .error { color: red; }
+    </style>
+</head>
+<body>
+    <h1>Video Processor</h1>
+    
+    <input type="text" id="videoUrl" placeholder="Enter YouTube URL" />
+    <input type="text" id="groqKey" placeholder="Groq API Key (optional)" />
+    <button id="processBtn" onclick="processVideo()">Process Video</button>
+    
+    <div id="status"></div>
+    <div id="result" class="result" style="display:none;"></div>
+
+    <script>
+        const BACKEND_API = 'http://localhost:3000/api/process-video';
+
+        async function processVideo() {
+            const url = document.getElementById('videoUrl').value;
+            const groq_key = document.getElementById('groqKey').value;
+            const statusDiv = document.getElementById('status');
+            const resultDiv = document.getElementById('result');
+            const btn = document.getElementById('processBtn');
+
+            if (!url) {
+                alert('Please enter a video URL');
+                return;
+            }
+
+            // Show loading
+            btn.disabled = true;
+            statusDiv.innerHTML = '<p class="loading">⏳ Processing... This may take a few minutes.</p>';
+            resultDiv.style.display = 'none';
+
+            try {
+                const response = await fetch(BACKEND_API, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url, groq_key })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || 'Processing failed');
+                }
+
+                // Display result
+                statusDiv.innerHTML = '<p style="color: green;">✓ Processing completed!</p>';
+                resultDiv.style.display = 'block';
+                
+                // Handle nested data structure
+                const items = data.data || [data];
+                const item = items[0];
+
+                resultDiv.innerHTML = `
+                    <h3>Result:</h3>
+                    <p><strong>Video ID:</strong> ${item.video_id}</p>
+                    <p><strong>Method:</strong> ${item.method}</p>
+                    <p><strong>Has Subtitle:</strong> ${item.has_subtitle ? '✓' : '✗'}</p>
+                    
+                    ${item.metadata ? `
+                        <h4>Metadata:</h4>
+                        <p><strong>Title:</strong> ${item.metadata.title}</p>
+                        <p><strong>Channel:</strong> ${item.metadata.channel}</p>
+                        <p><strong>Views:</strong> ${item.metadata.view_count?.toLocaleString()}</p>
+                        <p><strong>Duration:</strong> ${item.metadata.duration}s</p>
+                    ` : ''}
+                    
+                    ${item.analysis ? `
+                        <h4>AI Analysis:</h4>
+                        <p><strong>Summary:</strong> ${item.analysis.summary}</p>
+                        <p><strong>Topics:</strong> ${item.analysis.topics?.join(', ')}</p>
+                        <p><strong>Sentiment:</strong> ${item.analysis.sentiment}</p>
+                        <p><strong>Category:</strong> ${item.analysis.category}</p>
+                    ` : ''}
+                    
+                    ${item.clean_text ? `
+                        <h4>Text Preview:</h4>
+                        <p>${item.clean_text.substring(0, 200)}...</p>
+                    ` : ''}
+                `;
+
+            } catch (error) {
+                statusDiv.innerHTML = `<p class="error">✗ Error: ${error.message}</p>`;
+                resultDiv.style.display = 'none';
+            } finally {
+                btn.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>

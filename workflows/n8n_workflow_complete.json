@@ -1,0 +1,118 @@
+{
+  "name": "YouTube Complete Processor",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "complete-process",
+        "responseMode": "responseNode"
+      },
+      "id": "webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "const videos = $input.item.json.body;\nreturn videos.map(v => ({url: v.url, name: v.name || ''}));"
+      },
+      "id": "prepare",
+      "name": "Prepare Videos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [450, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_NGROK_URL/extract",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\"url\": $json.url} }}"
+      },
+      "id": "extract",
+      "name": "Extract",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [650, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [{"value1": "={{ $json.has_subtitle }}", "value2": true}]
+        }
+      },
+      "id": "check",
+      "name": "Has Subtitle?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [850, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "return {\n  video_id: $json.video_id,\n  status: 'completed',\n  method: 'subtitle',\n  text: $json.subtitles.map(s => s.text).join(' '),\n  subtitles: $json.subtitles\n};"
+      },
+      "id": "subtitle_done",
+      "name": "Subtitle Done",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1050, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_NGROK_URL/speech-to-text",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\"audio_path\": $json.audio_path, \"openai_key\": $('Webhook').item.json.body.openai_key} }}"
+      },
+      "id": "stt",
+      "name": "Speech to Text",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1050, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "const text = $json.text;\nlet cleaned = text.trim();\ncleaned = cleaned.replace(/\\s+/g, ' ');\ncleaned = cleaned.replace(/[^\\w\\s.,!?;:()\\-'\"]/g, '');\n\nreturn {\n  video_id: $input.first().json.video_id,\n  status: 'completed',\n  method: 'speech_to_text',\n  text: cleaned,\n  original_text: text\n};"
+      },
+      "id": "clean",
+      "name": "Clean Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1250, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nreturn {results: items.map(i => i.json)};"
+      },
+      "id": "aggregate",
+      "name": "Aggregate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1450, 400]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.results }}"
+      },
+      "id": "respond",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1650, 400]
+    }
+  ],
+  "connections": {
+    "Webhook": {"main": [[{"node": "Prepare Videos"}]]},
+    "Prepare Videos": {"main": [[{"node": "Extract"}]]},
+    "Extract": {"main": [[{"node": "Has Subtitle?"}]]},
+    "Has Subtitle?": {"main": [[{"node": "Subtitle Done"}], [{"node": "Speech to Text"}]]},
+    "Subtitle Done": {"main": [[{"node": "Aggregate"}]]},
+    "Speech to Text": {"main": [[{"node": "Clean Text"}]]},
+    "Clean Text": {"main": [[{"node": "Aggregate"}]]},
+    "Aggregate": {"main": [[{"node": "Respond"}]]}
+  }
+}

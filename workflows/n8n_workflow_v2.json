@@ -1,0 +1,79 @@
+{
+  "name": "YouTube TikTok Processor V2",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "process-videos-v2",
+        "responseMode": "responseNode"
+      },
+      "id": "webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.item.json;\nlet videos = [];\nlet groq_key = '';\n\nif (Array.isArray(input)) {\n  videos = input;\n} else if (input.body) {\n  videos = Array.isArray(input.body) ? input.body : [input.body];\n  groq_key = input.groq_key || '';\n}\n\nreturn videos.map(v => ({url: v.url, groq_key}));"
+      },
+      "id": "prepare",
+      "name": "Prepare",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [450, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_NGROK_URL/extract",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\"url\": $json.url, \"groq_key\": $json.groq_key} }}"
+      },
+      "id": "extract",
+      "name": "Extract API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [650, 400]
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData"
+      },
+      "id": "aggregate",
+      "name": "Aggregate",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [850, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(i => i.json);"
+      },
+      "id": "format",
+      "name": "Format",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1050, 400]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}"
+      },
+      "id": "respond",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1250, 400]
+    }
+  ],
+  "connections": {
+    "Webhook": {"main": [[{"node": "Prepare"}]]},
+    "Prepare": {"main": [[{"node": "Extract API"}]]},
+    "Extract API": {"main": [[{"node": "Aggregate"}]]},
+    "Aggregate": {"main": [[{"node": "Format"}]]},
+    "Format": {"main": [[{"node": "Respond"}]]}
+  }
+}

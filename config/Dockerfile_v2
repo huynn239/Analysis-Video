@@ -1,0 +1,12 @@
+FROM python:3.11-slim
+
+RUN apt-get update && apt-get install -y ffmpeg && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir yt-dlp flask flask-cors requests groq && \
+    apt-get update && apt-get install -y nodejs && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY src/api_v2.py api.py
+
+CMD ["python", "api.py"]

@@ -1,0 +1,81 @@
+{
+  "name": "YouTube Batch - Simple",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "batch-process",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const videos = $input.item.json.body;\nconst results = [];\n\nfor (const video of videos) {\n  results.push({\n    url: video.url,\n    name: video.name || ''\n  });\n}\n\nreturn results;"
+      },
+      "id": "prepare_videos",
+      "name": "Prepare Videos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_NGROK_URL.ngrok-free.app/extract",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\"url\": $json.url} }}",
+        "options": {}
+      },
+      "id": "call_extract",
+      "name": "Call Extract API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst results = [];\n\nfor (const item of items) {\n  const data = item.json;\n  \n  if (data.has_subtitle) {\n    results.push({\n      video_id: data.video_id,\n      status: 'subtitle_extracted',\n      subtitle_count: data.subtitles?.length || 0,\n      subtitles: data.subtitles\n    });\n  } else {\n    results.push({\n      video_id: data.video_id,\n      status: 'need_speech_to_text',\n      audio_path: data.audio_path,\n      message: 'Audio downloaded, ready for speech-to-text'\n    });\n  }\n}\n\nreturn {results};"
+      },
+      "id": "aggregate_results",
+      "name": "Aggregate Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.results }}"
+      },
+      "id": "respond",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1050, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{"node": "Prepare Videos", "type": "main", "index": 0}]]
+    },
+    "Prepare Videos": {
+      "main": [[{"node": "Call Extract API", "type": "main", "index": 0}]]
+    },
+    "Call Extract API": {
+      "main": [[{"node": "Aggregate Results", "type": "main", "index": 0}]]
+    },
+    "Aggregate Results": {
+      "main": [[{"node": "Respond", "type": "main", "index": 0}]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -1,0 +1,13 @@
+services:
+  ytdlp-api:
+    build:
+      context: ..
+      dockerfile: config/Dockerfile_v2
+    ports:
+      - "8080:8080"
+    volumes:
+      - /tmp:/tmp
+      - ../src/api_v2.py:/app/api.py
+    env_file:
+      - ../.env
+    restart: unless-stopped

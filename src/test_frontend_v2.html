@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Video Extract Dashboard</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; padding: 20px; }
+        .container { max-width: 1400px; margin: 0 auto; }
+        .header { background: white; border-radius: 16px; padding: 32px; margin-bottom: 24px; box-shadow: 0 10px 40px rgba(0,0,0,0.1); }
+        h1 { font-size: 32px; color: #1a202c; margin-bottom: 8px; }
+        .subtitle { color: #718096; font-size: 16px; margin-bottom: 24px; }
+        .input-group { display: flex; gap: 12px; margin-bottom: 12px; }
+        input { flex: 1; padding: 14px 18px; border: 2px solid #e2e8f0; border-radius: 10px; font-size: 15px; }
+        button { padding: 14px 32px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer; }
+        .status { padding: 16px; border-radius: 10px; margin-top: 16px; }
+        .status.loading { background: #ebf8ff; color: #2c5282; }
+        .spinner { width: 20px; height: 20px; border: 3px solid rgba(0,0,0,0.1); border-top-color: currentColor; border-radius: 50%; animation: spin 0.8s linear infinite; display: inline-block; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .card { background: white; border-radius: 16px; padding: 24px; margin-top: 24px; box-shadow: 0 10px 40px rgba(0,0,0,0.1); }
+        .text-section { margin-bottom: 24px; }
+        .text-section-title { font-size: 18px; font-weight: 700; color: #667eea; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 2px solid #e2e8f0; }
+        .text-paragraph { margin-bottom: 16px; padding: 16px; background: #f7fafc; border-radius: 8px; border-left: 4px solid #667eea; line-height: 1.8; color: #2d3748; }
+        .main-points { list-style: none; margin-top: 12px; }
+        .main-points li { padding: 8px 0 8px 28px; position: relative; color: #2d3748; }
+        .main-points li:before { content: "✓"; position: absolute; left: 0; color: #667eea; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎥 Video Extract Dashboard</h1>
+            <p class="subtitle">Phân tích video với AI - Giữ nguyên ngữ nghĩa và giá trị cốt lõi</p>
+            <div class="input-group">
+                <input type="text" id="videoUrl" placeholder="Nhập YouTube URL" />
+                <button onclick="processVideo()">🚀 Phân tích</button>
+            </div>
+            <div id="status"></div>
+        </div>
+        <div id="results"></div>
+    </div>
+
+    <script>
+        async function processVideo() {
+            const url = document.getElementById('videoUrl').value.trim();
+            if (!url) return alert('Vui lòng nhập URL!');
+
+            document.getElementById('status').innerHTML = '<div class="status loading"><span class="spinner"></span> Đang xử lý...</div>';
+            document.getElementById('results').innerHTML = '';
+
+            try {
+                const res = await fetch('http://localhost:8080/extract', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url })
+                });
+                const data = await res.json();
+                const item = data.data ? data.data[0] : data;
+
+                if (item.clean_text) {
+                    document.getElementById('status').innerHTML = '<div class="status loading"><span class="spinner"></span> Đang cải thiện dấu câu và format...</div>';
+                    
+                    const res2 = await fetch('http://localhost:8080/restructure', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ text: item.clean_text })
+                    });
+                    const result = await res2.json();
+
+                    if (result.success && result.restructured) {
+                        displayContent(result.restructured);
+                        document.getElementById('status').innerHTML = '';
+                    }
+                }
+            } catch (error) {
+                document.getElementById('status').innerHTML = `<div class="status" style="background:#fff5f5;color:#742a2a;">❌ Lỗi: ${error.message}</div>`;
+            }
+        }
+
+        function displayContent(data) {
+            const sections = data.sections || [];
+            const html = sections.map(s => `
+                <div class="text-section">
+                    <div class="text-section-title">• ${s.title}</div>
+                    <div class="text-paragraph">${s.content}</div>
+                    ${s.key_points && s.key_points.length > 0 ? `
+                        <ul class="main-points">
+                            ${s.key_points.map(p => `<li>${p}</li>`).join('')}
+                        </ul>
+                    ` : ''}
+                </div>
+            `).join('');
+
+            document.getElementById('results').innerHTML = `
+                <div class="card">
+                    <div style="background:#667eea;color:white;padding:10px 16px;border-radius:8px;margin-bottom:20px;font-size:14px;">
+                        🧠 Loại: <strong>${data.structure_type || 'N/A'}</strong>
+                    </div>
+                    ${html}
+                </div>
+            `;
+        }
+    </script>
+</body>
+</html>
